@@ -100,6 +100,50 @@ function findChatInputJS() {
   `;
 }
 
+/**
+ * Switch Copilot's model/thinking mode by clicking the model selector dropdown.
+ * Modes: "smart" (default), "think" (extended thinking/reasoning)
+ */
+export async function selectModel(cdp, mode = "smart") {
+  // Look for the model selector button (shows "Smart", "Creative", "Think", etc.)
+  const clicked = await cdp.evaluate(`
+    (function() {
+      // Find buttons/dropdowns with model-related text
+      const btns = document.querySelectorAll('button, [role="button"], [role="menuitem"]');
+      for (const btn of btns) {
+        const text = (btn.textContent || '').trim().toLowerCase();
+        if (text.includes('smart') || text.includes('creative') || text.includes('think') || text.includes('precise')) {
+          btn.click();
+          return text;
+        }
+      }
+      return null;
+    })()
+  `);
+
+  if (!clicked) return false;
+  await sleep(500);
+
+  // Now click the target mode in the dropdown
+  const modeText = mode.toLowerCase();
+  const selected = await cdp.evaluate(`
+    (function() {
+      const items = document.querySelectorAll('[role="menuitem"], [role="option"], button, li');
+      for (const item of items) {
+        const text = (item.textContent || '').trim().toLowerCase();
+        if (text.includes('${modeText}')) {
+          item.click();
+          return text;
+        }
+      }
+      return null;
+    })()
+  `);
+
+  await sleep(500);
+  return !!selected;
+}
+
 async function waitForChatInput(cdp, timeoutMs = 5000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {

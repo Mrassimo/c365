@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 
 import { launchBrowser, connectCDP, closeBrowser } from "../src/browser.js";
-import { navigateToCopilot, waitForSignIn } from "../src/copilot.js";
+import {
+  navigateToCopilot,
+  waitForSignIn,
+  selectModel,
+} from "../src/copilot.js";
 import { startRepl, projectDir } from "../src/repl.js";
 import { listSessions } from "../src/session.js";
 import { dim, green, red, yellow } from "../src/ui.js";
@@ -9,6 +13,8 @@ import { dim, green, red, yellow } from "../src/ui.js";
 const args = process.argv.slice(2);
 const yolo = args.includes("--yolo");
 const continueFlag = args.includes("--continue") || args.includes("-c");
+const modelIdx = args.indexOf("--model");
+const modelArg = modelIdx !== -1 ? args[modelIdx + 1] : null;
 const resumeIdx = args.indexOf("--resume");
 const resumeArg = resumeIdx !== -1 ? args[resumeIdx + 1] : null;
 
@@ -70,7 +76,13 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(` ${green("ready.")}\n`);
+  // Switch model if requested
+  if (modelArg) {
+    await selectModel(cdp, modelArg);
+    console.log(` ${green("ready.")} (${modelArg} mode)\n`);
+  } else {
+    console.log(` ${green("ready.")}\n`);
+  }
 
   let resumeId = resumeArg || null;
   if (continueFlag && !resumeId) {

@@ -3,7 +3,7 @@ import { relative } from "path";
 import { homedir } from "os";
 import { join } from "path";
 import { createHash } from "crypto";
-import { sendMessage } from "./copilot.js";
+import { sendMessage, selectModel } from "./copilot.js";
 import { expandGlob, buildPrompt } from "./context.js";
 import { runAgentLoop } from "./agent-loop.js";
 import { executeCommand } from "./command-executor.js";
@@ -80,6 +80,7 @@ export async function startRepl(cdp, options = {}) {
       ["/ls", "List context files"],
       ["/clear", "Clear context"],
       ["/run <command>", "Run a shell command"],
+      ["/model <mode>", "Switch model (smart/think)"],
       ["/sessions", "List previous sessions"],
       ["/resume <id>", "Resume a session"],
       ["/history", "Show conversation summary"],
@@ -185,6 +186,21 @@ export async function startRepl(cdp, options = {}) {
       console.log(
         `Resumed ${match.id.slice(0, 8)} (${loaded.messages.length} messages)`,
       );
+      return;
+    }
+
+    if (input.startsWith("/model")) {
+      const mode = input.slice(7).trim() || "smart";
+      const ok = await selectModel(cdp, mode);
+      if (ok) {
+        console.log(green(`Switched to ${mode} mode`));
+      } else {
+        console.log(
+          yellow(
+            "Could not find model selector. Try switching manually in the browser.",
+          ),
+        );
+      }
       return;
     }
 

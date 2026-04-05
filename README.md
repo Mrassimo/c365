@@ -164,12 +164,28 @@ src/
 
 Zero npm dependencies. Everything uses Node.js stdlib.
 
+## Model selection
+
+Copilot supports multiple models and reasoning modes. Use `/model` in the REPL to switch:
+
+```
+/model smart       Use the default balanced model
+/model think       Enable extended thinking for complex tasks
+```
+
+Or set it at launch:
+
+```bash
+c365 --model think
+```
+
+The thinking model is significantly better for multi-step coding tasks, debugging, and architecture decisions.
+
 ## Limitations
 
-- **Not an API** — c365 automates the Copilot web UI through a headless browser. It's slower (~5-10s per response) than a direct API call.
-- **Copilot decides** — The quality of code generation depends on Microsoft Copilot. It's good for straightforward tasks but won't match Claude or GPT-4 on complex reasoning.
+- **Not an API** — c365 automates the Copilot web UI through a headless browser. Response time is ~5-10s per turn.
 - **No streaming** — Responses are collected after completion, not streamed token-by-token.
-- **Browser required** — Needs Chrome or Edge installed. No pure HTTP mode.
+- **Browser required** — Needs Chrome or Edge installed.
 - **Subject to change** — Copilot's web UI may change, requiring selector updates in `copilot.js`.
 
 ## License
