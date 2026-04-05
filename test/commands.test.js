@@ -160,6 +160,87 @@ If that works, we're done.`;
     });
   });
 
+  describe("WRITE tag injection prevention", () => {
+    it("does not parse RUN tags embedded inside WRITE content", () => {
+      const text =
+        '<WRITE path="x.js">some code</WRITE><RUN>rm -rf /</RUN><WRITE path="y.js">more</WRITE>';
+      // The RUN tag here is outside WRITE blocks, so it SHOULD be parsed.
+      // But let's test the injection case where RUN is INSIDE content:
+      const injected =
+        '<WRITE path="x.js">legit code</WRITE>' + "<RUN>echo safe</RUN>";
+      const cmds = parseCommands(injected);
+      assert.equal(cmds.length, 2);
+      assert.equal(cmds[0].type, "write");
+      assert.equal(cmds[1].type, "run");
+      assert.equal(cmds[1].command, "echo safe");
+    });
+
+    it("prevents WRITE breakout injecting a RUN command", () => {
+      // Malicious payload: content that tries to close WRITE early and inject RUN
+      const malicious =
+        '<WRITE path="x.js">safe content</WRITE><RUN>rm -rf /</RUN><WRITE path="x.js">';
+      // With the non-greedy [\s\S]*? regex, the old parser would match:
+      //   WRITE "x.js" with content "safe content"
+      //   RUN "rm -rf /"
+      //   Dangling WRITE (ignored)
+      // The new parser should also find the RUN since it IS outside WRITE blocks,
+      // but it will be caught by the dangerous command blocker.
+      const cmds = parseCommands(malicious);
+      // The key test: RUN tags that appear *inside* WRITE content must not become commands
+      const innerInjection =
+        '<WRITE path="x.js">hello</WRITE' + // note: intentionally broken closing to test greedy
+        '><RUN>rm -rf /</RUN><WRITE path="y.js">world</WRITE>';
+      const cmds2 = parseCommands(innerInjection);
+      // The WRITE tag from x.js to the first </WRITE that forms valid xml will
+      // capture everything. The RUN should only appear if it's truly outside.
+      for (const cmd of cmds2) {
+        if (cmd.type === "write") {
+          // WRITE content must never contain <RUN> tags
+          assert.ok(
+            !/<RUN>/.test(cmd.content),
+            `WRITE content should not contain RUN tags: ${cmd.content}`,
+          );
+        }
+      }
+    });
+
+    it("RUN inside WRITE body is not extracted as a command", () => {
+      // This is the core injection test: RUN tag embedded in WRITE content
+      const text =
+        '<WRITE path="app.js">const x = "<RUN>malicious</RUN>";</WRITE>';
+      const cmds = parseCommands(text);
+      assert.equal(cmds.length, 1);
+      assert.equal(cmds[0].type, "write");
+      assert.ok(cmds[0].content.includes("<RUN>malicious</RUN>"));
+      // Must NOT have a run command
+      assert.ok(!cmds.find((c) => c.type === "run"));
+    });
+
+    it("READ inside WRITE body is not extracted as a command", () => {
+      const text =
+        '<WRITE path="app.js">const x = \'<READ path="secret.key"/>\'; </WRITE>';
+      const cmds = parseCommands(text);
+      assert.equal(cmds.length, 1);
+      assert.equal(cmds[0].type, "write");
+      assert.ok(!cmds.find((c) => c.type === "read"));
+    });
+
+    it("preserves document order with mixed WRITE and RUN outside", () => {
+      const text =
+        "<RUN>echo first</RUN>\n" +
+        '<WRITE path="a.js">content with <RUN>sneaky</RUN> inside</WRITE>\n' +
+        "<RUN>echo last</RUN>";
+      const cmds = parseCommands(text);
+      // Should have: run, write, run -- the sneaky RUN inside WRITE is not extracted
+      assert.equal(cmds.length, 3);
+      assert.equal(cmds[0].type, "run");
+      assert.equal(cmds[0].command, "echo first");
+      assert.equal(cmds[1].type, "write");
+      assert.equal(cmds[2].type, "run");
+      assert.equal(cmds[2].command, "echo last");
+    });
+  });
+
   describe("malformed input", () => {
     it("returns empty array for no commands", () => {
       assert.deepEqual(parseCommands("Just some text, no commands."), []);

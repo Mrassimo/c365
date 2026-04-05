@@ -1,5 +1,6 @@
 import { parseCommands } from "./commands.js";
 import { executeCommand } from "./command-executor.js";
+import { green, red, cyan, gray } from "./ui.js";
 
 /**
  * Run the agent loop: send message to Copilot, parse commands,
@@ -80,23 +81,28 @@ export async function runAgentLoop(options) {
 
       // Log
       if (result.type === "write") {
-        console.log(`  ${result.success ? "wrote" : "FAILED"} ${result.path}`);
+        console.log(
+          `  ${result.success ? green("wrote") : red("FAILED")} ${result.path}`,
+        );
       } else if (result.type === "run") {
-        console.log(`  ran: ${result.command} (exit ${result.exitCode})`);
+        const label = result.exitCode === 0 ? green("ran:") : red("ran:");
+        console.log(
+          `  ${label} ${result.command} ${gray(`(exit ${result.exitCode})`)}`,
+        );
         if (result.output) {
           const lines = result.output.trim().split("\n");
           const preview = lines.slice(0, 5).join("\n");
           console.log(preview);
           if (lines.length > 5)
-            console.log(`  ... (${lines.length - 5} more lines)`);
+            console.log(gray(`  ... (${lines.length - 5} more lines)`));
         }
       } else if (result.type === "read") {
         console.log(
-          `  read ${result.path} (${result.success ? result.content.length + " chars" : "failed"})`,
+          `  ${cyan("read")} ${result.path} ${gray(result.success ? `(${result.content.length} chars)` : "(failed)")}`,
         );
       } else if (result.type === "patch") {
         console.log(
-          `  ${result.success ? "patched" : "FAILED patch"} ${result.path}`,
+          `  ${result.success ? green("patched") : red("FAILED patch")} ${result.path}`,
         );
       }
     }
@@ -138,9 +144,12 @@ export async function runAgentLoop(options) {
         }
         const result = await executeCommand(cmd);
         allResults.push(result);
-        if (result.type === "write") console.log(`  wrote ${result.path}`);
+        if (result.type === "write")
+          console.log(`  ${green("wrote")} ${result.path}`);
         if (result.type === "run")
-          console.log(`  ran: ${result.command} (exit ${result.exitCode})`);
+          console.log(
+            `  ${result.exitCode === 0 ? green("ran:") : red("ran:")} ${result.command} ${gray(`(exit ${result.exitCode})`)}`,
+          );
       }
       break;
     }

@@ -2,10 +2,9 @@
 
 import { launchBrowser, connectCDP, closeBrowser } from "../src/browser.js";
 import { navigateToCopilot, waitForSignIn } from "../src/copilot.js";
-import { startRepl } from "../src/repl.js";
+import { startRepl, projectDir } from "../src/repl.js";
 import { listSessions } from "../src/session.js";
-import { join } from "path";
-import { homedir } from "os";
+import { dim, green, red, yellow } from "../src/ui.js";
 
 const args = process.argv.slice(2);
 const yolo = args.includes("--yolo");
@@ -23,14 +22,14 @@ async function main() {
   process.on("SIGINT", () => cleanup());
   process.on("SIGTERM", () => cleanup());
 
-  process.stdout.write("c365 starting...");
+  process.stdout.write(dim("c365 starting..."));
 
   try {
     browser = await launchBrowser();
     cdp = await connectCDP(browser.port);
   } catch (err) {
     await closeBrowser(browser?.proc);
-    console.error(`\nFailed to launch browser: ${err.message}`);
+    console.error(red(`\nFailed to launch browser: ${err.message}`));
     process.exit(1);
   }
 
@@ -39,27 +38,27 @@ async function main() {
   if (result.status === "login") {
     if (browser.headless) {
       await closeBrowser(browser.proc, cdp);
-      process.stdout.write(" sign-in required...");
+      process.stdout.write(yellow(" sign-in required..."));
       try {
         browser = await launchBrowser(true);
         cdp = await connectCDP(browser.port);
         result = await navigateToCopilot(cdp);
       } catch (err) {
         await closeBrowser(browser?.proc);
-        console.error(`\nFailed: ${err.message}`);
+        console.error(red(`\nFailed: ${err.message}`));
         process.exit(1);
       }
     }
 
     if (result.status === "login") {
       console.log(
-        "\nSign in with your Microsoft account in the browser window.",
+        yellow("\nSign in with your Microsoft account in the browser window."),
       );
       try {
         await waitForSignIn(cdp);
       } catch (err) {
         await closeBrowser(browser.proc, cdp);
-        console.error(err.message);
+        console.error(red(err.message));
         process.exit(1);
       }
     }
@@ -67,16 +66,15 @@ async function main() {
 
   if (result.status === "blocked") {
     await closeBrowser(browser.proc, cdp);
-    console.error(`\n${result.message}`);
+    console.error(red(`\n${result.message}`));
     process.exit(1);
   }
 
-  console.log(" ready.\n");
+  console.log(` ${green("ready.")}\n`);
 
   let resumeId = resumeArg || null;
   if (continueFlag && !resumeId) {
-    const encoded = process.cwd().replace(/[^a-zA-Z0-9]/g, "-");
-    const projDir = join(homedir(), ".c365", "projects", encoded);
+    const projDir = projectDir();
     const sessions = listSessions(projDir);
     if (sessions.length > 0) resumeId = sessions[0].id;
   }
@@ -85,6 +83,6 @@ async function main() {
 }
 
 main().catch(async (err) => {
-  console.error(`\nFatal: ${err.message}`);
+  console.error(red(`\nFatal: ${err.message}`));
   process.exit(1);
 });

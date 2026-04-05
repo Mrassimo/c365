@@ -1,3 +1,5 @@
+import { sleep } from "./util.js";
+
 const COPILOT_URL = "https://copilot.microsoft.com";
 
 export async function navigateToCopilot(cdp) {
@@ -354,8 +356,4 @@ async function collectResponse(cdp, beforeSnap) {
 
   if (lastText) return lastText;
   throw new Error("Timed out waiting for response (90s).");
-}
-
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms));
 }

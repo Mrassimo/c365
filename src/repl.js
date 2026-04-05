@@ -6,7 +6,6 @@ import { createHash } from "crypto";
 import { sendMessage } from "./copilot.js";
 import { expandGlob, buildPrompt } from "./context.js";
 import { runAgentLoop } from "./agent-loop.js";
-import { parseCommands } from "./commands.js";
 import { executeCommand } from "./command-executor.js";
 import {
   createSession,
@@ -15,7 +14,7 @@ import {
   listSessions,
 } from "./session.js";
 import { ConversationHistory } from "./history.js";
-import { runCommand } from "./executor.js";
+import { cyan, gray, yellow, spinner } from "./ui.js";
 
 export function projectDir(cwd) {
   const dir = cwd || process.cwd();
@@ -27,7 +26,7 @@ export async function startRepl(cdp, options = {}) {
   const rl = createInterface({
     input: process.stdin,
     output: process.stdout,
-    prompt: "c365> ",
+    prompt: cyan("c365> "),
   });
 
   let contextFiles = [];
@@ -71,27 +70,34 @@ export async function startRepl(cdp, options = {}) {
               : cmd.type === "patch"
                 ? `Patch ${cmd.path}`
                 : cmd.type;
-        const answer = await question(rl, `  ${desc}? [Y/n] `);
+        const answer = await question(rl, yellow(`  ${desc}? [Y/n] `));
         return answer.toLowerCase() !== "n";
       };
 
   function showHelp() {
-    console.log(`
-Commands:
-  /add <file|glob>     Add file(s) to context
-  /ls                  List context files
-  /clear               Clear context
-  /run <command>       Run a shell command
-  /sessions            List previous sessions
-  /resume <id>         Resume a session
-  /history             Show conversation summary
-  /help                Show this help
-  /exit                Quit
-
-Type anything else to send as a prompt. Copilot will use
-<WRITE>, <RUN>, <READ>, <PATCH> tags to act on your machine.
-Use --yolo flag to skip confirmations.
-`);
+    const cmds = [
+      ["/add <file|glob>", "Add file(s) to context"],
+      ["/ls", "List context files"],
+      ["/clear", "Clear context"],
+      ["/run <command>", "Run a shell command"],
+      ["/sessions", "List previous sessions"],
+      ["/resume <id>", "Resume a session"],
+      ["/history", "Show conversation summary"],
+      ["/help", "Show this help"],
+      ["/exit", "Quit"],
+    ];
+    const pad = 22;
+    console.log("");
+    for (const [cmd, desc] of cmds) {
+      console.log(`  ${cyan(cmd.padEnd(pad))} ${gray(desc)}`);
+    }
+    console.log(
+      `\n${gray("Type anything else to send as a prompt. Copilot will use")}`,
+    );
+    console.log(
+      gray("<WRITE>, <RUN>, <READ>, <PATCH> tags to act on your machine."),
+    );
+    console.log(gray("Use --yolo flag to skip confirmations.\n"));
   }
 
   async function handleInput(line) {
@@ -132,7 +138,7 @@ Use --yolo flag to skip confirmations.
 
     if (input.startsWith("/run ")) {
       const cmd = input.slice(5).trim();
-      const result = runCommand(cmd);
+      const result = await executeCommand({ type: "run", command: cmd });
       console.log(result.output);
       if (result.exitCode !== 0) console.log(`Exit code: ${result.exitCode}`);
       return;
@@ -222,8 +228,13 @@ Use --yolo flag to skip confirmations.
     console.log("");
 
     try {
+      const spin = spinner("thinking...");
       const results = await runAgentLoop({
-        sendMessage: (_, prompt) => sendMessage(cdp, prompt),
+        sendMessage: async (_, prompt) => {
+          const resp = await sendMessage(cdp, prompt);
+          spin.stop();
+          return resp;
+        },
         userMessage: input,
         history,
         contextFiles,

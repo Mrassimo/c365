@@ -43,7 +43,37 @@ function execWrite(cmd) {
   }
 }
 
+const DANGEROUS_PATTERNS = [
+  /\brm\s+(-\w*r\w*\s+-\w*f\w*|-\w*f\w*\s+-\w*r\w*|-\w*rf\w*)\s+\/\s*$/,
+  /\brm\s+(-\w*r\w*\s+-\w*f\w*|-\w*f\w*\s+-\w*r\w*|-\w*rf\w*)\s+\/(?!\w)/,
+  /\brm\s+(-\w*r\w*\s+-\w*f\w*|-\w*f\w*\s+-\w*r\w*|-\w*rf\w*)\s+~\s*/,
+  /\bmkfs\b/,
+  /\bdd\s+if=/,
+  /:\(\)\{\s*:\|\:&\s*\};:/,
+  />\s*\/dev\/sd[a-z]/,
+  /\bchmod\s+(-\w*R\w*\s+)?777\s+\/\s*$/,
+  /\bchmod\s+(-\w*R\w*\s+)?777\s+\/(?!\w)/,
+  /\bcurl\b.*\|\s*(ba)?sh\b/,
+  /\bwget\b.*\|\s*(ba)?sh\b/,
+];
+
+export function isDangerousCommand(cmd) {
+  if (!cmd || typeof cmd !== "string") return false;
+  return DANGEROUS_PATTERNS.some((pattern) => pattern.test(cmd));
+}
+
 function execRun(cmd) {
+  if (isDangerousCommand(cmd.command)) {
+    return {
+      type: "run",
+      success: false,
+      command: cmd.command,
+      exitCode: 1,
+      output:
+        "Blocked: command matches a dangerous pattern and was not executed.",
+    };
+  }
+
   try {
     const output = execSync(cmd.command, {
       encoding: "utf-8",

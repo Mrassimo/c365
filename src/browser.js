@@ -5,6 +5,7 @@ import { homedir, platform } from "os";
 import { createServer } from "net";
 import http from "http";
 import { CDPSession } from "./cdp.js";
+import { sleep } from "./util.js";
 
 const CONFIG_DIR = join(homedir(), ".c365");
 const PROFILE_DIR = join(CONFIG_DIR, "browser-profile");
@@ -58,7 +59,6 @@ function findFreePort() {
 function killOrphanedBrowsers() {
   try {
     // Find and kill processes using our profile dir
-    const escaped = PROFILE_DIR.replace(/[/\\]/g, ".");
     execSync(`pkill -f "user-data-dir=${PROFILE_DIR}" 2>/dev/null || true`, {
       encoding: "utf-8",
       timeout: 3000,
@@ -87,7 +87,8 @@ function isFirstRun() {
  */
 export async function launchBrowser(forceVisible = false) {
   const bin = findBrowser();
-  if (!existsSync(PROFILE_DIR)) mkdirSync(PROFILE_DIR, { recursive: true });
+  if (!existsSync(PROFILE_DIR))
+    mkdirSync(PROFILE_DIR, { recursive: true, mode: 0o700 });
 
   // Kill any orphaned browsers from crashed sessions
   killOrphanedBrowsers();
@@ -255,8 +256,4 @@ export async function closeBrowser(proc, cdp) {
       /* dead */
     }
   });
-}
-
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms));
 }
