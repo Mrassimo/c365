@@ -1,3 +1,5 @@
+import path from "node:path";
+
 /**
  * Parse structured command tags from Copilot's response text.
  * Supports: <WRITE path="...">content</WRITE>
@@ -42,11 +44,15 @@ export function parseCommands(text) {
   return commands;
 }
 
-function validatePath(path) {
-  if (!path) return false;
-  // Reject absolute paths
-  if (path.startsWith("/") || /^[A-Z]:\\/.test(path)) return false;
-  // Reject path traversal
-  if (path.includes("..")) return false;
+export function validatePath(p) {
+  if (!p) return false;
+  // Reject absolute paths (cross-platform)
+  if (path.isAbsolute(p)) return false;
+  // Also catch Windows absolute paths with lowercase drive letters (e.g. c:\...)
+  if (/^[a-zA-Z]:[\\\/]/.test(p)) return false;
+  // Normalize and verify the resolved path stays within cwd
+  const resolved = path.resolve(p);
+  const cwd = process.cwd();
+  if (!resolved.startsWith(cwd + path.sep) && resolved !== cwd) return false;
   return true;
 }

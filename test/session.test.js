@@ -12,6 +12,7 @@ import {
   listSessions,
   getSessionPath,
 } from "../src/session.js";
+import { projectDir } from "../src/repl.js";
 
 const TMP = join(tmpdir(), "c365-session-test-" + Date.now());
 
@@ -144,6 +145,30 @@ describe("Session Management", () => {
       mkdirSync(emptyDir, { recursive: true });
       const sessions = listSessions(emptyDir);
       assert.equal(sessions.length, 0);
+    });
+  });
+
+  describe("projectDir collision resistance", () => {
+    it("different paths produce different project directories", () => {
+      const dir1 = projectDir("/home/user/project-a");
+      const dir2 = projectDir("/home/user/project-b");
+      assert.notEqual(dir1, dir2, "different paths must map to different dirs");
+    });
+
+    it("/tmp/a-b and /tmp/a/b do NOT collide", () => {
+      const dir1 = projectDir("/tmp/a-b");
+      const dir2 = projectDir("/tmp/a/b");
+      assert.notEqual(
+        dir1,
+        dir2,
+        "paths that differ only by separator vs dash must not collide",
+      );
+    });
+
+    it("same path always returns the same directory", () => {
+      const dir1 = projectDir("/some/stable/path");
+      const dir2 = projectDir("/some/stable/path");
+      assert.equal(dir1, dir2, "same input must be deterministic");
     });
   });
 

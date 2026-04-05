@@ -2,6 +2,7 @@ import { createInterface } from "readline";
 import { relative } from "path";
 import { homedir } from "os";
 import { join } from "path";
+import { createHash } from "crypto";
 import { sendMessage } from "./copilot.js";
 import { expandGlob, buildPrompt } from "./context.js";
 import { runAgentLoop } from "./agent-loop.js";
@@ -16,9 +17,10 @@ import {
 import { ConversationHistory } from "./history.js";
 import { runCommand } from "./executor.js";
 
-function projectDir() {
-  const encoded = process.cwd().replace(/[^a-zA-Z0-9]/g, "-");
-  return join(homedir(), ".c365", "projects", encoded);
+export function projectDir(cwd) {
+  const dir = cwd || process.cwd();
+  const hash = createHash("sha256").update(dir).digest("hex").slice(0, 16);
+  return join(homedir(), ".c365", "projects", hash);
 }
 
 export async function startRepl(cdp, options = {}) {
@@ -37,7 +39,12 @@ export async function startRepl(cdp, options = {}) {
 
   if (resumeId) {
     const loaded = loadSession(projDir, resumeId);
-    if (loaded) {
+    if (loaded && loaded.cwd && loaded.cwd !== process.cwd()) {
+      console.log(
+        `Warning: session was created in ${loaded.cwd}, but current directory is ${process.cwd()}. Skipping resume.`,
+      );
+      session = createSession(projDir, process.cwd());
+    } else if (loaded) {
       session = { id: loaded.id, createdAt: loaded.createdAt, cwd: loaded.cwd };
       for (const msg of loaded.messages) {
         if (msg.type === "user") history.addUser(msg.message);
@@ -155,6 +162,12 @@ Use --yolo flag to skip confirmations.
       const loaded = loadSession(projDir, match.id);
       if (!loaded) {
         console.log("Failed to load.");
+        return;
+      }
+      if (loaded.cwd && loaded.cwd !== process.cwd()) {
+        console.log(
+          `Warning: session was created in ${loaded.cwd}, but current directory is ${process.cwd()}. Skipping resume.`,
+        );
         return;
       }
       session = { id: loaded.id, createdAt: loaded.createdAt, cwd: loaded.cwd };

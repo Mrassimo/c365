@@ -129,6 +129,38 @@ describe("executeCommand", () => {
       });
       assert.equal(result.success, false);
     });
+
+    it("returns error when context lines do not match", async () => {
+      writeFileSync(join(TMP, "ctx-mismatch.js"), "alpha\nbeta\ngamma\n");
+      const diff =
+        "--- a/ctx-mismatch.js\n+++ b/ctx-mismatch.js\n@@ -1,3 +1,3 @@\n alpha\n-beta\n+BETA\n WRONG CONTEXT\n";
+      const result = await executeCommand({
+        type: "patch",
+        path: "ctx-mismatch.js",
+        content: diff,
+      });
+      assert.equal(result.success, false);
+      assert.ok(result.error.includes("did not apply"));
+      // File should be unchanged
+      const content = readFileSync(join(TMP, "ctx-mismatch.js"), "utf-8");
+      assert.equal(content, "alpha\nbeta\ngamma\n");
+    });
+
+    it("returns error when removal line does not match", async () => {
+      writeFileSync(join(TMP, "rm-mismatch.js"), "one\ntwo\nthree\n");
+      const diff =
+        "--- a/rm-mismatch.js\n+++ b/rm-mismatch.js\n@@ -1,3 +1,3 @@\n one\n-WRONG\n+TWO\n three\n";
+      const result = await executeCommand({
+        type: "patch",
+        path: "rm-mismatch.js",
+        content: diff,
+      });
+      assert.equal(result.success, false);
+      assert.ok(result.error.includes("did not apply"));
+      // File should be unchanged
+      const content = readFileSync(join(TMP, "rm-mismatch.js"), "utf-8");
+      assert.equal(content, "one\ntwo\nthree\n");
+    });
   });
 
   it("cleanup", () => {

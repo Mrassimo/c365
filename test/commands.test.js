@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { parseCommands } from "../src/commands.js";
+import { parseCommands, validatePath } from "../src/commands.js";
 
 describe("parseCommands", () => {
   describe("basic tags", () => {
@@ -145,6 +145,18 @@ If that works, we're done.`;
     it("rejects absolute paths", () => {
       const cmds = parseCommands('<WRITE path="/etc/passwd">bad</WRITE>');
       assert.equal(cmds.length, 0);
+    });
+
+    it("rejects lowercase Windows absolute paths", () => {
+      assert.equal(validatePath("c:\\Windows\\system32\\file.txt"), false);
+    });
+
+    it("rejects paths that normalize to escape cwd", () => {
+      assert.equal(validatePath("foo/../../etc/passwd"), false);
+    });
+
+    it("accepts normal relative paths", () => {
+      assert.equal(validatePath("src/hello.py"), true);
     });
   });
 

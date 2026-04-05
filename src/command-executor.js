@@ -133,26 +133,51 @@ function applyUnifiedDiff(source, diff) {
     if (!hunkMatch) continue;
 
     const oldStart = parseInt(hunkMatch[1], 10) - 1; // 0-indexed
-    let pos = oldStart + offset;
 
-    // Process hunk lines
-    for (let j = i + 1; j < diffLines.length; j++) {
+    // Collect all diff lines for this hunk
+    const hunkLines = [];
+    let j;
+    for (j = i + 1; j < diffLines.length; j++) {
       const dl = diffLines[j];
       if (dl.startsWith("@@") || dl.startsWith("---") || dl.startsWith("+++")) {
-        i = j - 1;
         break;
       }
-      if (dl.startsWith("-")) {
+      hunkLines.push(dl);
+    }
+    i = j - 1;
+
+    // Verification pass: check that all context and removal lines match the source
+    let verifyPos = oldStart + offset;
+    for (const hl of hunkLines) {
+      if (hl.startsWith(" ")) {
+        const expected = hl.slice(1);
+        if (verifyPos >= result.length || result[verifyPos] !== expected) {
+          return null;
+        }
+        verifyPos++;
+      } else if (hl.startsWith("-")) {
+        const expected = hl.slice(1);
+        if (verifyPos >= result.length || result[verifyPos] !== expected) {
+          return null;
+        }
+        verifyPos++;
+      }
+      // '+' lines don't correspond to existing source lines; skip in verify
+    }
+
+    // Apply pass: all lines verified, now mutate result
+    let pos = oldStart + offset;
+    for (const hl of hunkLines) {
+      if (hl.startsWith("-")) {
         result.splice(pos, 1);
         offset--;
-      } else if (dl.startsWith("+")) {
-        result.splice(pos, 0, dl.slice(1));
+      } else if (hl.startsWith("+")) {
+        result.splice(pos, 0, hl.slice(1));
         pos++;
         offset++;
-      } else if (dl.startsWith(" ")) {
+      } else if (hl.startsWith(" ")) {
         pos++;
       }
-      if (j === diffLines.length - 1) i = j;
     }
   }
 
