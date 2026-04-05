@@ -1,0 +1,22 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "copilot": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Microsoft Copilot",
+      "options": {
+        "baseURL": "http://127.0.0.1:8365/v1"
+      },
+      "models": {
+        "copilot": {
+          "name": "Copilot via Browser",
+          "limit": {
+            "context": 8000,
+            "output": 4000
+          }
+        }
+      }
+    }
+  },
+  "model": "copilot/copilot"
+}

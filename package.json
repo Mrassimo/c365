@@ -1,0 +1,23 @@
+{
+  "name": "c365",
+  "version": "0.2.0",
+  "description": "Terminal-based coding agent powered by Microsoft 365 Copilot — zero dependencies, browser-based",
+  "bin": {
+    "c365": "./bin/c365.js"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=21.0.0"
+  },
+  "keywords": [
+    "copilot",
+    "m365",
+    "cli",
+    "coding",
+    "agent"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,258 @@
+import { createInterface } from "readline";
+import { relative } from "path";
+import { homedir } from "os";
+import { join } from "path";
+import { sendMessage } from "./copilot.js";
+import { expandGlob, buildPrompt } from "./context.js";
+import { runAgentLoop } from "./agent-loop.js";
+import { parseCommands } from "./commands.js";
+import { executeCommand } from "./command-executor.js";
+import {
+  createSession,
+  saveMessage,
+  loadSession,
+  listSessions,
+} from "./session.js";
+import { ConversationHistory } from "./history.js";
+import { runCommand } from "./executor.js";
+
+function projectDir() {
+  const encoded = process.cwd().replace(/[^a-zA-Z0-9]/g, "-");
+  return join(homedir(), ".c365", "projects", encoded);
+}
+
+export async function startRepl(cdp, options = {}) {
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout,
+    prompt: "c365> ",
+  });
+
+  let contextFiles = [];
+  const { yolo = false, resumeId = null } = options;
+
+  const projDir = projectDir();
+  const history = new ConversationHistory();
+  let session;
+
+  if (resumeId) {
+    const loaded = loadSession(projDir, resumeId);
+    if (loaded) {
+      session = { id: loaded.id, createdAt: loaded.createdAt, cwd: loaded.cwd };
+      for (const msg of loaded.messages) {
+        if (msg.type === "user") history.addUser(msg.message);
+        else if (msg.type === "assistant") history.addAssistant(msg.message);
+        if (msg.contextFiles)
+          contextFiles = msg.contextFiles.map((f) => join(process.cwd(), f));
+      }
+      console.log(`Resumed session (${loaded.messages.length} messages)\n`);
+    } else {
+      session = createSession(projDir, process.cwd());
+    }
+  } else {
+    session = createSession(projDir, process.cwd());
+  }
+
+  const confirmFn = yolo
+    ? null
+    : async (cmd) => {
+        const desc =
+          cmd.type === "write"
+            ? `Write ${cmd.path}`
+            : cmd.type === "run"
+              ? `Run: ${cmd.command}`
+              : cmd.type === "patch"
+                ? `Patch ${cmd.path}`
+                : cmd.type;
+        const answer = await question(rl, `  ${desc}? [Y/n] `);
+        return answer.toLowerCase() !== "n";
+      };
+
+  function showHelp() {
+    console.log(`
+Commands:
+  /add <file|glob>     Add file(s) to context
+  /ls                  List context files
+  /clear               Clear context
+  /run <command>       Run a shell command
+  /sessions            List previous sessions
+  /resume <id>         Resume a session
+  /history             Show conversation summary
+  /help                Show this help
+  /exit                Quit
+
+Type anything else to send as a prompt. Copilot will use
+<WRITE>, <RUN>, <READ>, <PATCH> tags to act on your machine.
+Use --yolo flag to skip confirmations.
+`);
+  }
+
+  async function handleInput(line) {
+    const input = line.trim();
+    if (!input) return;
+
+    if (input.startsWith("/add ")) {
+      const patterns = input.slice(5).trim().split(/\s+/);
+      let added = 0;
+      for (const pattern of patterns) {
+        for (const f of expandGlob(pattern)) {
+          if (!contextFiles.includes(f)) {
+            contextFiles.push(f);
+            added++;
+          }
+        }
+      }
+      console.log(`Added ${added} file(s) (${contextFiles.length} total)`);
+      return;
+    }
+
+    if (input === "/ls") {
+      if (contextFiles.length === 0) {
+        console.log("No files in context.");
+      } else {
+        contextFiles.forEach((f) =>
+          console.log(`  ${relative(process.cwd(), f)}`),
+        );
+      }
+      return;
+    }
+
+    if (input === "/clear") {
+      contextFiles = [];
+      console.log("Context cleared.");
+      return;
+    }
+
+    if (input.startsWith("/run ")) {
+      const cmd = input.slice(5).trim();
+      const result = runCommand(cmd);
+      console.log(result.output);
+      if (result.exitCode !== 0) console.log(`Exit code: ${result.exitCode}`);
+      return;
+    }
+
+    if (input === "/sessions") {
+      const sessions = listSessions(projDir);
+      if (sessions.length === 0) {
+        console.log("No previous sessions.");
+        return;
+      }
+      for (const s of sessions.slice(0, 10)) {
+        const cur = s.id === session.id ? " *" : "";
+        console.log(`  ${s.id.slice(0, 8)}  ${s.createdAt}${cur}`);
+      }
+      return;
+    }
+
+    if (input.startsWith("/resume ")) {
+      const prefix = input.slice(8).trim();
+      const sessions = listSessions(projDir);
+      const match = sessions.find((s) => s.id.startsWith(prefix));
+      if (!match) {
+        console.log(`No session matching "${prefix}".`);
+        return;
+      }
+      const loaded = loadSession(projDir, match.id);
+      if (!loaded) {
+        console.log("Failed to load.");
+        return;
+      }
+      session = { id: loaded.id, createdAt: loaded.createdAt, cwd: loaded.cwd };
+      history.getMessages().length = 0;
+      for (const msg of loaded.messages) {
+        if (msg.type === "user") history.addUser(msg.message);
+        else if (msg.type === "assistant") history.addAssistant(msg.message);
+      }
+      console.log(
+        `Resumed ${match.id.slice(0, 8)} (${loaded.messages.length} messages)`,
+      );
+      return;
+    }
+
+    if (input === "/history") {
+      const msgs = history.getMessages();
+      if (msgs.length === 0) {
+        console.log("No history yet.");
+        return;
+      }
+      console.log(
+        `${msgs.length} messages (${history.estimatedChars()} chars)`,
+      );
+      for (const m of msgs.slice(-6)) {
+        const who = m.role === "user" ? "You" : "Copilot";
+        const short =
+          m.content.length > 100 ? m.content.slice(0, 100) + "..." : m.content;
+        console.log(`  ${who}: ${short}`);
+      }
+      return;
+    }
+
+    if (input === "/help") {
+      showHelp();
+      return;
+    }
+    if (input === "/exit" || input === "/quit") {
+      process.exit(0);
+    }
+    if (input.startsWith("/")) {
+      console.log(`Unknown: ${input.split(" ")[0]}. /help`);
+      return;
+    }
+
+    // Save user message
+    saveMessage(projDir, session.id, {
+      type: "user",
+      message: input,
+      contextFiles: contextFiles.map((f) => relative(process.cwd(), f)),
+    });
+
+    console.log("");
+
+    try {
+      const results = await runAgentLoop({
+        sendMessage: (_, prompt) => sendMessage(cdp, prompt),
+        userMessage: input,
+        history,
+        contextFiles,
+        yolo,
+        confirm: confirmFn,
+        buildPrompt,
+        cdp,
+        maxIterations: 5,
+      });
+
+      // Save assistant's last response
+      const lastResp = history.getLastResponse();
+      if (lastResp) {
+        saveMessage(projDir, session.id, {
+          type: "assistant",
+          message: lastResp,
+        });
+      }
+
+      if (results.length === 0) {
+        // No commands -- just display the response
+        console.log(lastResp);
+      }
+    } catch (err) {
+      console.error(`Error: ${err.message}`);
+    }
+
+    console.log("");
+  }
+
+  rl.prompt();
+  rl.on("line", async (line) => {
+    try {
+      await handleInput(line);
+    } catch (err) {
+      console.error(`Error: ${err.message}`);
+    }
+    rl.prompt();
+  });
+  rl.on("close", () => process.exit(0));
+}
+
+function question(rl, prompt) {
+  return new Promise((resolve) => rl.question(prompt, resolve));
+}

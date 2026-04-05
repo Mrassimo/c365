@@ -1,0 +1,4 @@
+node_modules/
+.c365/
+.env
+*.svg
