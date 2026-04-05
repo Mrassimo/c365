@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "fs";
 import { resolve, dirname } from "path";
 import { execSync } from "child_process";
+import { recordSnapshot } from "./undo.js";
 
 /**
  * Execute a single parsed command object.
@@ -30,6 +31,7 @@ function execWrite(cmd) {
     const abs = resolve(process.cwd(), cmd.path);
     const dir = dirname(abs);
     const existed = existsSync(abs);
+    recordSnapshot(cmd.path);
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     writeFileSync(abs, cmd.content, "utf-8");
     return { type: "write", success: true, path: cmd.path, created: !existed };
@@ -122,6 +124,7 @@ function execPatch(cmd) {
       };
     }
 
+    recordSnapshot(cmd.path);
     const original = readFileSync(abs, "utf-8");
     const patched = applyUnifiedDiff(original, cmd.content);
 

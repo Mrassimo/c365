@@ -14,7 +14,11 @@ import {
   listSessions,
 } from "./session.js";
 import { ConversationHistory } from "./history.js";
-import { cyan, gray, yellow, spinner } from "./ui.js";
+import { cyan, gray, green, red, yellow, spinner } from "./ui.js";
+import { completer } from "./completions.js";
+import { gitStatus, gitDiff, gitCommit } from "./git.js";
+import { grepFiles } from "./search.js";
+import { recordSnapshot, undoLast, undoCount } from "./undo.js";
 
 export function projectDir(cwd) {
   const dir = cwd || process.cwd();
@@ -27,6 +31,7 @@ export async function startRepl(cdp, options = {}) {
     input: process.stdin,
     output: process.stdout,
     prompt: cyan("c365> "),
+    completer,
   });
 
   let contextFiles = [];
@@ -80,7 +85,13 @@ export async function startRepl(cdp, options = {}) {
       ["/ls", "List context files"],
       ["/clear", "Clear context"],
       ["/run <command>", "Run a shell command"],
+      ["/grep <pattern>", "Search codebase"],
+      ["/diff [file]", "Show git diff"],
+      ["/status", "Show git status"],
+      ["/commit <msg>", "Git commit all changes"],
+      ["/undo", "Undo last file write"],
       ["/model <mode>", "Switch model (smart/think)"],
+      ["/cls", "Clear screen"],
       ["/sessions", "List previous sessions"],
       ["/resume <id>", "Resume a session"],
       ["/history", "Show conversation summary"],
@@ -186,6 +197,66 @@ export async function startRepl(cdp, options = {}) {
       console.log(
         `Resumed ${match.id.slice(0, 8)} (${loaded.messages.length} messages)`,
       );
+      return;
+    }
+
+    if (input.startsWith("/grep ")) {
+      const parts = input.slice(6).trim().split(/\s+/);
+      const pattern = parts[0];
+      const glob = parts[1] || null;
+      const results = grepFiles(pattern, glob);
+      if (results.length === 0) {
+        console.log(gray("No matches."));
+      } else {
+        for (const r of results.slice(0, 30)) {
+          console.log(`  ${cyan(r.file)}${gray(":" + r.lineNum)} ${r.line}`);
+        }
+        if (results.length > 30)
+          console.log(gray(`  ... ${results.length - 30} more`));
+      }
+      return;
+    }
+
+    if (input === "/status") {
+      const r = gitStatus();
+      console.log(r.output || gray("Not a git repository."));
+      return;
+    }
+
+    if (input.startsWith("/diff")) {
+      const file = input.slice(5).trim() || undefined;
+      const r = gitDiff(file);
+      console.log(r.output || gray("No changes."));
+      return;
+    }
+
+    if (input.startsWith("/commit ")) {
+      const msg = input.slice(8).trim();
+      if (!msg) {
+        console.log("Usage: /commit <message>");
+        return;
+      }
+      const r = gitCommit(msg);
+      if (r.exitCode === 0) console.log(green(r.output.trim()));
+      else console.log(red(r.output.trim()));
+      return;
+    }
+
+    if (input === "/undo") {
+      const result = undoLast();
+      if (!result) {
+        console.log(gray("Nothing to undo."));
+        return;
+      }
+      console.log(
+        green(`Undid ${result.path}`) +
+          (result.restored ? " (restored)" : " (deleted)"),
+      );
+      return;
+    }
+
+    if (input === "/cls") {
+      console.clear();
       return;
     }
 
